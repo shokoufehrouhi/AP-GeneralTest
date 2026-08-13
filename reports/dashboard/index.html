@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>داشبورد نتایج تست</title>
+<style>
+  /* ---- tokens (dataviz skill: fixed status palette + chart chrome) ---- */
+  :root {
+    color-scheme: light;
+    --surface:        #fcfcfb;
+    --plane:          #f9f9f7;
+    --ink:            #0b0b0b;
+    --ink-2:          #52514e;
+    --muted:          #898781;
+    --grid:           #e1e0d9;
+    --border:         rgba(11,11,11,0.10);
+
+    --good:           #0ca30c;
+    --good-bg:        #e4f5e4;
+    --critical:       #d03b3b;
+    --critical-bg:    #fbe6e6;
+    --skip:           #898781;
+    --skip-bg:        #eeede9;
+    --notrun:         #b3b0a8;
+    --notrun-bg:      #f4f3f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface: #1a1a19; --plane: #0d0d0d; --ink: #ffffff; --ink-2: #c3c2b7;
+      --muted: #898781; --grid: #2c2c2a; --border: rgba(255,255,255,0.10);
+      --good: #0ca30c; --good-bg: #103410; --critical: #e66767; --critical-bg: #3a1414;
+      --skip: #9b9990; --skip-bg: #232320;
+      --notrun: #6b6960; --notrun-bg: #1e1e1c;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface: #1a1a19; --plane: #0d0d0d; --ink: #ffffff; --ink-2: #c3c2b7;
+    --muted: #898781; --grid: #2c2c2a; --border: rgba(255,255,255,0.10);
+    --good: #0ca30c; --good-bg: #103410; --critical: #e66767; --critical-bg: #3a1414;
+    --skip: #9b9990; --skip-bg: #232320;
+    --notrun: #6b6960; --notrun-bg: #1e1e1c;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --surface: #fcfcfb; --plane: #f9f9f7; --ink: #0b0b0b; --ink-2: #52514e;
+    --muted: #898781; --grid: #e1e0d9; --border: rgba(11,11,11,0.10);
+    --good: #0ca30c; --good-bg: #e4f5e4; --critical: #d03b3b; --critical-bg: #fbe6e6;
+    --skip: #898781; --skip-bg: #eeede9;
+    --notrun: #b3b0a8; --notrun-bg: #f4f3f0;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--plane); color: var(--ink); }
+  body {
+    direction: rtl;
+    font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Vazirmatn", -apple-system, system-ui, sans-serif;
+    font-size: 15.5px; line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  .ltr { direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+
+  .wrap { max-width: 920px; margin: 0 auto; padding: 40px 22px 90px; }
+
+  /* ---- header ---- */
+  header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+  .eyebrow {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; text-align: right;
+    font-size: 12px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase;
+  }
+  h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.01em; }
+  .run-meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink-2); font-size: 13.5px; }
+  .run-meta b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .live-dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--good); margin-inline-end: 5px; animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+  /* ---- stat tiles ---- */
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 30px; }
+  .tile {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .tile .n { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tile .l { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: 5px; }
+  .tile.total .n { color: var(--ink); }
+  .tile.pass .n { color: var(--good); }
+  .tile.fail .n { color: var(--critical); }
+  .tile.skip .n { color: var(--skip); }
+  .tile.notrun .n { color: var(--notrun); }
+  .tile .pct { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---- legend ---- */
+  .legend { display: flex; gap: 16px; margin-bottom: 16px; font-size: 13px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend i.pass { background: var(--good); }
+  .legend i.fail { background: var(--critical); }
+  .legend i.skip { background: var(--skip); }
+  .legend i.notrun {
+    background: repeating-linear-gradient(45deg, var(--notrun), var(--notrun) 2px, transparent 2px, transparent 4px);
+    border: 1px solid var(--notrun);
+  }
+
+  /* ---- run controls ---- */
+  .run-btn {
+    flex: none; appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    font: inherit; font-size: 12.5px; font-weight: 600;
+    color: var(--good); background: var(--good-bg);
+    border: 1px solid transparent; border-radius: 999px;
+    padding: 4px 11px;
+  }
+  .run-btn:hover { filter: brightness(1.05); }
+  .run-btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+  .run-btn.small { padding: 3px 9px; font-size: 11.5px; }
+  .feature-row .run-btn { margin-inline-start: 8px; }
+
+  .run-banner {
+    position: sticky; top: 12px; z-index: 8; margin-bottom: 18px;
+    background: var(--ink); color: var(--surface);
+    border-radius: 10px; padding: 12px 16px;
+    box-shadow: 0 8px 24px -10px rgba(0,0,0,.35);
+  }
+  .run-banner-head { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 600; }
+  .run-spinner {
+    width: 13px; height: 13px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.3); border-top-color: currentColor;
+    animation: spin 0.8s linear infinite; flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .run-spinner { animation: none; } }
+  .run-log {
+    margin: 8px 0 0; max-height: 140px; overflow-y: auto;
+    font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+    color: var(--ink-2); background: rgba(255,255,255,.06);
+    border-radius: 6px; padding: 8px 10px;
+  }
+
+  /* ---- feature blocks ---- */
+  .feature-block {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 14px;
+  }
+  .feature-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .feature-name { font-size: 16.5px; font-weight: 700; }
+  .feature-count { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .bar-track {
+    position: relative;
+    display: flex; height: 20px; border-radius: 5px; overflow: hidden;
+    background: var(--grid); margin-top: 10px;
+  }
+  .bar-seg { height: 100%; position: relative; transition: filter .1s ease; }
+  .bar-seg:hover { filter: brightness(1.08); }
+  .bar-seg.pass { background: var(--good); }
+  .bar-seg.fail { background: var(--critical); }
+  .bar-seg.skip { background: var(--skip); }
+  .bar-seg.notrun {
+    background: repeating-linear-gradient(45deg, var(--notrun-bg), var(--notrun-bg) 3px, var(--notrun) 3px, var(--notrun) 5px);
+  }
+  .bar-seg + .bar-seg { border-inline-start: 2px solid var(--surface); }
+
+  .tip {
+    position: fixed; pointer-events: none; z-index: 20;
+    background: var(--ink); color: var(--surface);
+    font-size: 12px; padding: 5px 9px; border-radius: 6px;
+    transform: translate(-50%, -130%); white-space: nowrap;
+    opacity: 0; transition: opacity .08s ease;
+  }
+  .tip.show { opacity: 1; }
+
+  /* ---- result modal ---- */
+  .view-btn {
+    flex: none; appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+    font: inherit; font-size: 11.5px; font-weight: 600;
+    color: var(--ink-2); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 3px 9px;
+  }
+  .view-btn:hover { border-color: var(--muted); color: var(--ink); }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 30;
+    background: rgba(0,0,0,.45);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    background: var(--surface); border-radius: 14px;
+    max-width: 640px; width: 100%; max-height: 86vh;
+    display: flex; flex-direction: column;
+    box-shadow: 0 24px 64px -20px rgba(0,0,0,.5);
+  }
+  .modal-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 18px 20px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h3 { margin: 4px 0 0; font-size: 17px; font-weight: 700; }
+  .modal-close {
+    appearance: none; cursor: pointer; border: 0; background: var(--plane);
+    color: var(--ink-2); width: 30px; height: 30px; border-radius: 8px; font-size: 14px; flex: none;
+  }
+  .modal-close:hover { color: var(--ink); }
+  .modal-body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .modal-row { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+  .modal-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .modal-section h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .modal-screenshot { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
+  .modal-video { max-width: 100%; border-radius: 8px; }
+  .modal-err {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; text-align: right;
+    background: var(--critical-bg); color: var(--critical); padding: 10px 12px; border-radius: 8px;
+    font-size: 12.5px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow-y: auto;
+  }
+  .modal-links { display: flex; gap: 10px; flex-wrap: wrap; }
+  .modal-links a {
+    font-size: 12.5px; color: var(--accent); text-decoration: none;
+    border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px;
+  }
+  .modal-links a:hover { border-color: var(--accent); }
+
+  /* ---- test list ---- */
+  .test-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+  details.test-row {
+    border: 1px solid var(--border); border-radius: 8px; background: var(--plane);
+  }
+  details.test-row > summary {
+    list-style: none; cursor: pointer;
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  }
+  details.test-row > summary::-webkit-details-marker { display: none; }
+  .t-id {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; font-size: 12px;
+    color: var(--ink-2); background: var(--surface); border: 1px solid var(--border);
+    padding: 1px 7px; border-radius: 5px; flex: none;
+  }
+  .t-project {
+    flex: none; font-size: 11.5px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 1px 7px; border-radius: 999px;
+  }
+  .t-title-group { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+  .t-title { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title-edit-btn {
+    flex: none; appearance: none; cursor: pointer; border: 0; background: transparent;
+    color: var(--muted); font-size: 12px; padding: 2px 5px; border-radius: 4px; line-height: 1;
+  }
+  .title-edit-btn:hover { color: var(--ink); background: var(--plane); }
+  .title-input {
+    flex: 1; min-width: 0; font: inherit; font-size: 13.5px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 6px;
+    padding: 3px 8px;
+  }
+  .title-save-btn, .title-cancel-btn {
+    flex: none; appearance: none; cursor: pointer; border: 0; border-radius: 5px;
+    width: 24px; height: 24px; font-size: 12px; line-height: 1;
+  }
+  .title-save-btn { color: var(--good); background: var(--good-bg); }
+  .title-save-btn:hover { filter: brightness(1.05); }
+  .title-save-btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  .title-cancel-btn { color: var(--critical); background: var(--critical-bg); }
+  .title-cancel-btn:hover { filter: brightness(1.05); }
+  .title-save-msg { flex: none; font-size: 11.5px; color: var(--critical); }
+  .pill {
+    flex: none; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  }
+  .pill.pass { background: var(--good-bg); color: var(--good); }
+  .pill.fail { background: var(--critical-bg); color: var(--critical); }
+  .pill.skip { background: var(--skip-bg); color: var(--skip); }
+  .pill.notrun { background: var(--notrun-bg); color: var(--notrun); border: 1px dashed var(--notrun); }
+  .t-duration { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; direction: ltr; }
+  .t-detail { padding: 0 12px 12px; font-size: 13px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px; }
+  .t-steps { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+  .t-steps li::marker { color: var(--muted); }
+  .t-nosteps { margin: 0; font-size: 12.5px; color: var(--muted); font-style: italic; }
+
+  /* ---- steps editor ---- */
+  .steps-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .steps-view { width: 100%; }
+  .step-edit-btn {
+    flex: none; appearance: none; cursor: pointer;
+    font: inherit; font-size: 11.5px; font-weight: 600;
+    color: var(--ink-2); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .step-edit-btn:hover { border-color: var(--muted); color: var(--ink); }
+  .steps-edit { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .step-edit-row { display: flex; align-items: center; gap: 6px; }
+  .step-input {
+    flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 9px;
+  }
+  .step-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  .step-remove-btn {
+    flex: none; appearance: none; cursor: pointer;
+    width: 26px; height: 26px; border-radius: 6px; font-size: 13px;
+    color: var(--critical); background: var(--critical-bg); border: 1px solid transparent;
+  }
+  .step-remove-btn:hover { filter: brightness(1.05); }
+  .steps-edit-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .steps-edit-spacer { flex: 1; }
+  .step-add-btn, .step-cancel-btn, .step-save-btn {
+    flex: none; appearance: none; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600;
+    border: 1px solid transparent; border-radius: 999px; padding: 4px 12px;
+  }
+  .step-add-btn { color: var(--accent); background: var(--accent-bg); }
+  .step-add-btn:hover { filter: brightness(1.05); }
+  .step-cancel-btn { color: var(--ink-2); background: var(--surface); border-color: var(--border); }
+  .step-cancel-btn:hover { border-color: var(--muted); color: var(--ink); }
+  .step-save-btn { color: var(--good); background: var(--good-bg); }
+  .step-save-btn:hover { filter: brightness(1.05); }
+  .step-save-btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  .step-save-msg { font-size: 12px; color: var(--critical); }
+  .t-note {
+    background: var(--plane); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-size: 12.5px; color: var(--ink-2); line-height: 1.7;
+  }
+  .t-note code {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; unicode-bidi: isolate;
+    background: var(--accent-bg); color: var(--accent-ink); padding: 1px 5px; border-radius: 4px; font-size: 11.5px;
+  }
+  .t-detail .src { font-family: ui-monospace, Consolas, monospace; direction: ltr; text-align: right; font-size: 11.5px; color: var(--muted); }
+  .t-detail .err {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; text-align: right;
+    background: var(--critical-bg); color: var(--critical); padding: 8px 10px; border-radius: 6px;
+    font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+  }
+
+  /* ---- per-project children of a test case ---- */
+  .child-list { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+  .child-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface);
+  }
+  .child-row .t-id { font-size: 11px; }
+  .child-err { margin-inline-start: 4px; }
+
+  /* ---- empty state ---- */
+  .empty {
+    background: var(--surface); border: 1px dashed var(--border); border-radius: 12px;
+    padding: 48px 24px; text-align: center; color: var(--ink-2);
+  }
+  .empty .big { font-size: 34px; margin-bottom: 10px; }
+  .empty code {
+    font-family: ui-monospace, Consolas, monospace; direction: ltr; unicode-bidi: isolate;
+    background: var(--plane); padding: 2px 7px; border-radius: 5px; font-size: 13px;
+  }
+
+  footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--grid); color: var(--muted); font-size: 12.5px; }
+
+  @media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .t-project { display: none; }
+    .wrap { padding: 28px 14px 72px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Asan Pardakht PWA · Playwright regression suite</div>
+    <h1>داشبورد نتایج تست</h1>
+    <div class="run-meta" id="runMeta">در انتظار اولین اجرا…</div>
+  </header>
+
+  <div id="runBanner" class="run-banner" hidden>
+    <div class="run-banner-head">
+      <span class="run-spinner"></span>
+      <span id="runBannerText">در حال اجرا…</span>
+    </div>
+    <pre id="runBannerLog" class="run-log ltr"></pre>
+  </div>
+
+  <div id="content">
+    <div class="empty">
+      <div class="big">📊</div>
+      <div>هنوز نتیجه‌ای ثبت نشده.</div>
+      <div style="margin-top:6px">بعد از اجرای <code>npm test</code> (یا دکمهٔ اجرا در همین صفحه)، این صفحه خودکار به‌روز می‌شود.</div>
+    </div>
+  </div>
+
+  <footer>
+    منبع داده: <span class="ltr">reports/results.json</span> — تولید‌شده توسط <span class="ltr">tests/reporters/dashboard-reporter.js</span>. این صفحه هر ۴ ثانیه بررسی می‌کند. دکمهٔ «اجرا» یک پردازش Playwright را همین‌جا، روی همین سرور محلی، اجرا می‌کند — به سایت واقعی متصل می‌شود.
+  </footer>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<div class="modal-backdrop" id="resultModalBackdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resultModalTitle">
+    <div class="modal-head">
+      <div>
+        <div id="resultModalId" class="case-id ltr"></div>
+        <h3 id="resultModalTitle"></h3>
+      </div>
+      <button type="button" class="modal-close" id="resultModalClose" aria-label="بستن">✕</button>
+    </div>
+    <div class="modal-body" id="resultModalBody"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // "پاس/ناموفق/رد شده" come from an actual run (results.json). "notrun"
+  // is this dashboard's own bucket for catalog.json entries — real test
+  // cases in source right now — that no run has produced a result for yet
+  // (nothing has ever run, or a partial/filtered run skipped this file).
+  var STATUS_LABEL = { pass: 'پاس', fail: 'ناموفق', skip: 'رد شده', notrun: 'اجرا نشده' };
+  var tip = document.getElementById('tip');
+  var lastSignature = null;
+  var catalog = null; // cached between polls — re-fetched on its own slower interval
+  var testRegistry = []; // rebuilt every render() — data-key on a .view-btn/child run-btn indexes into this
+  var caseRegistry = []; // rebuilt every render() — data-case-key on a steps-block/t-title-group indexes into this
+
+  function shortProject(name) {
+    if (!name) return '';
+    if (/chrome/i.test(name)) return 'Chrome';
+    if (/safari|webkit/i.test(name)) return 'Safari';
+    if (/firefox/i.test(name)) return 'Firefox';
+    return name;
+  }
+  function fmtPct(n, total) {
+    if (!total) return '۰٪';
+    return Math.round((n / total) * 100) + '٪';
+  }
+  function fmtDuration(ms) {
+    if (!ms) return '';
+    if (ms < 1000) return ms + 'ms';
+    return (ms / 1000).toFixed(1) + 's';
+  }
+  function esc(s) {
+    var d = document.createElement('div');
+    d.textContent = s == null ? '' : s;
+    return d.innerHTML;
+  }
+  function showTip(e, text) {
+    tip.textContent = text;
+    tip.style.left = e.clientX + 'px';
+    tip.style.top = e.clientY + 'px';
+    tip.classList.add('show');
+  }
+  function hideTip() { tip.classList.remove('show'); }
+
+  // Merges the live source-of-truth (catalog: every test case that exists
+  // right now) with the last real run's outcomes (results: only tests that
+  // actually executed) by "title|project" — stable across line-number
+  // drift from editing the file, unlike file+line.
+  //
+  // Groups by TC id into one "case" per id, with one "child" per project
+  // (Chrome/Safari) inside it — requested by the user 2026-08-14, instead
+  // of the earlier flat TC-001-1/TC-001-2 rows: steps/title are the same
+  // source data for both projects anyway (test-case-catalog.js's key never
+  // included project; the .spec.js title is one shared string both
+  // projects run), so editing them once at the case level instead of once
+  // per child avoids the duplicate-editing UI this replaces.
+  function merge(catalogTests, resultsData) {
+    var resultsByKey = {};
+    (resultsData ? resultsData.features : []).forEach(function (f) {
+      f.tests.forEach(function (t) {
+        resultsByKey[t.title + '|' + t.project] = t;
+      });
+    });
+
+    var features = {}; // preserves the order features first appear in catalog
+    catalogTests.forEach(function (c) {
+      if (!features[c.feature]) features[c.feature] = { name: c.feature, cases: [], _caseIndex: {} };
+      var f = features[c.feature];
+      var result = resultsByKey[c.title + '|' + c.project];
+      var child = result
+        ? Object.assign({}, c, result, { id: c.id }) // keep catalog's id parsing
+        : Object.assign({}, c, { status: 'notrun', duration: null, retry: 0, error: null });
+
+      var caseKey = c.id || c.title;
+      if (!f._caseIndex[caseKey]) {
+        var caseObj = {
+          id: c.id, title: c.title, feature: c.feature,
+          file: c.file, line: c.line, steps: c.steps, note: c.note,
+          children: [],
+        };
+        f._caseIndex[caseKey] = caseObj;
+        f.cases.push(caseObj);
+      }
+      f._caseIndex[caseKey].children.push(child);
+    });
+
+    var featureList = Object.keys(features).map(function (name) { return features[name]; });
+    var rank = { fail: 3, skip: 2, notrun: 1, pass: 0 };
+
+    featureList.forEach(function (f) {
+      delete f._caseIndex;
+      f.cases.forEach(function (c) {
+        // Children arrive in catalog order (project-grouped straight from
+        // `--list`'s suite tree — every Chrome spec, then every Safari
+        // spec), which is stable run to run, so this doesn't reshuffle
+        // between refreshes. "TC-001-1"/"TC-001-2" per the user's earlier
+        // request; a case with only one child (one project) keeps its
+        // plain id.
+        if (c.children.length > 1) {
+          c.children.forEach(function (ch, i) { ch.displayId = (c.id || '—') + '-' + (i + 1); });
+        } else {
+          c.children.forEach(function (ch) { ch.displayId = c.id || '—'; });
+        }
+        // Combined status, per the user's rule: both children passed →
+        // موفق; at least one failed → ناموفق. "Worst wins" (fail > skip >
+        // notrun > pass) generalizes those two explicit rules to any
+        // skip/notrun mix without a separate special case.
+        var worst = 'pass';
+        c.children.forEach(function (ch) {
+          var k = statusKeyOf(ch);
+          if (rank[k] > rank[worst]) worst = k;
+        });
+        c.statusKey = worst;
+      });
+
+      f.stats = { total: 0, passed: 0, failed: 0, skipped: 0, notrun: 0 };
+      f.cases.forEach(function (c) {
+        f.stats.total++;
+        if (c.statusKey === 'pass') f.stats.passed++;
+        else if (c.statusKey === 'skip') f.stats.skipped++;
+        else if (c.statusKey === 'notrun') f.stats.notrun++;
+        else f.stats.failed++;
+      });
+    });
+
+    var overall = { total: 0, passed: 0, failed: 0, skipped: 0, notrun: 0 };
+    featureList.forEach(function (f) {
+      overall.total += f.stats.total;
+      overall.passed += f.stats.passed;
+      overall.failed += f.stats.failed;
+      overall.skipped += f.stats.skipped;
+      overall.notrun += f.stats.notrun;
+    });
+    return { features: featureList, stats: overall };
+  }
+
+  function statusKeyOf(t) {
+    if (t.status === 'passed') return 'pass';
+    if (t.status === 'skipped') return 'skip';
+    if (t.status === 'notrun') return 'notrun';
+    return 'fail';
+  }
+
+  // Shared between the initial render() and the steps editor's "انصراف"
+  // (cancel)/save paths below, so the view-mode markup for a step list is
+  // only defined once.
+  function stepsViewHtml(t) {
+    return t.steps && t.steps.length
+      ? '<ol class="t-steps">' + t.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>'
+      : '<p class="t-nosteps">مرحله‌ای برای این کیس نوشته نشده.</p>';
+  }
+
+  // Title editing only ever touches the text after "TC-XXX: " — the id
+  // prefix is locked (it's the key tying the .spec.js title, the
+  // test-case-catalog.js "feature|TC-id" entry, and results.json matching
+  // together; see scripts/serve-dashboard.js's updateTitle()). These two
+  // split a full title into that fixed prefix and its editable remainder.
+  function titleDescOf(t) {
+    return t.title.replace(/^[A-Za-z]+-\d+:\s*/, '');
+  }
+  function titlePrefixOf(t) {
+    var m = t.title.match(/^([A-Za-z]+-\d+:\s*)/);
+    return m ? m[1] : (t.id ? t.id + ': ' : '');
+  }
+
+  function render(merged, resultsData) {
+    testRegistry = [];
+    caseRegistry = [];
+    var meta = document.getElementById('runMeta');
+    if (resultsData) {
+      var finished = new Date(resultsData.finishedAt);
+      meta.innerHTML =
+        '<span><span class="live-dot"></span>آخرین اجرا: <b class="ltr">' + finished.toLocaleString('fa-IR') + '</b></span>' +
+        '<span>وضعیت کلی: <b>' + (resultsData.overallStatus === 'passed' ? '✅ موفق' : '❌ ناموفق') + '</b></span>';
+    } else {
+      meta.innerHTML = '<span>هنوز هیچ اجرایی ثبت نشده — لیست زیر از خود کد است.</span>';
+    }
+
+    var s = merged.stats;
+    var html = '';
+
+    html += '<div class="tiles">' +
+      '<div class="tile total"><div class="n">' + s.total + '</div><div class="l">کل</div></div>' +
+      '<div class="tile pass"><div class="n">' + s.passed + '</div><div class="l">✅ پاس<span class="pct">' + fmtPct(s.passed, s.total) + '</span></div></div>' +
+      '<div class="tile fail"><div class="n">' + s.failed + '</div><div class="l">❌ ناموفق<span class="pct">' + fmtPct(s.failed, s.total) + '</span></div></div>' +
+      '<div class="tile skip"><div class="n">' + s.skipped + '</div><div class="l">⬜ رد شده<span class="pct">' + fmtPct(s.skipped, s.total) + '</span></div></div>' +
+      '<div class="tile notrun"><div class="n">' + s.notrun + '</div><div class="l">▧ اجرا نشده<span class="pct">' + fmtPct(s.notrun, s.total) + '</span></div></div>' +
+      '</div>';
+
+    html += '<div class="legend">' +
+      '<span><i class="pass"></i>پاس شده</span>' +
+      '<span><i class="fail"></i>ناموفق</span>' +
+      '<span><i class="skip"></i>رد شده (fixme)</span>' +
+      '<span><i class="notrun"></i>اجرا نشده</span>' +
+      '</div>';
+
+    merged.features.forEach(function (f) {
+      var fs = f.stats;
+      var featureFile = f.cases.length ? f.cases[0].file : '';
+      html += '<div class="feature-block">' +
+        '<div class="feature-row">' +
+        '<div class="feature-name">' + esc(f.name) +
+        ' <button type="button" class="run-btn" data-scope="feature" data-file="' + esc(featureFile) + '" data-feature="' + esc(f.name) + '">▶ اجرای کل ویژگی</button>' +
+        '</div>' +
+        '<div class="feature-count ltr">' + fs.passed + '/' + fs.failed + '/' + fs.skipped + '/' + fs.notrun + ' · ' + fs.total + ' total</div>' +
+        '</div>';
+
+      html += '<div class="bar-track" data-feature="' + esc(f.name) + '">';
+      [
+        ['pass', fs.passed, 'پاس'],
+        ['fail', fs.failed, 'ناموفق'],
+        ['skip', fs.skipped, 'رد شده'],
+        ['notrun', fs.notrun, 'اجرا نشده'],
+      ].forEach(function (seg) {
+        if (seg[1]) {
+          html += '<div class="bar-seg ' + seg[0] + '" style="width:' + (seg[1] / fs.total * 100) +
+            '%" data-tip="' + esc(f.name) + ' — ' + seg[2] + ': ' + seg[1] + '"></div>';
+        }
+      });
+      html += '</div>';
+
+      html += '<div class="test-list">';
+      f.cases.forEach(function (c) {
+        var caseKey = String(caseRegistry.length);
+        caseRegistry.push(c);
+        var statusKey = c.statusKey;
+        html += '<details class="test-row case-row">' +
+          '<summary>' +
+          '<span class="t-id ltr">' + esc(c.id || '—') + '</span>' +
+          '<span class="t-title-group" data-case-key="' + caseKey + '">' +
+          '<span class="t-title">' + esc(titleDescOf(c)) + '</span>' +
+          '<button type="button" class="title-edit-btn" title="ویرایش عنوان">✎</button>' +
+          '</span>' +
+          '<span class="pill ' + statusKey + '">' + STATUS_LABEL[statusKey] + '</span>' +
+          '<button type="button" class="run-btn small" data-scope="testcase" data-file="' + esc(c.file) + '" data-title="' + esc(c.title) + '">▶ اجرای هر دو مرورگر</button>' +
+          '</summary>' +
+          '<div class="t-detail">' +
+          '<div class="steps-block" data-case-key="' + caseKey + '">' +
+          '<div class="steps-view">' + stepsViewHtml(c) + '</div>' +
+          '<button type="button" class="step-edit-btn">✎ ویرایش مراحل</button>' +
+          '</div>' +
+          (c.note ? '<div class="t-note">' + esc(c.note) + '</div>' : '') +
+          '<div class="src">' + esc(c.file) + ':' + c.line + '</div>' +
+          '<div class="child-list">';
+
+        c.children.forEach(function (ch) {
+          var childStatusKey = statusKeyOf(ch);
+          var testKey = String(testRegistry.length);
+          testRegistry.push(ch);
+          var viewBtn = childStatusKey === 'notrun'
+            ? ''
+            : '<button type="button" class="view-btn" data-key="' + testKey + '">🔍 نتیجه</button>';
+          html += '<div class="child-row">' +
+            '<span class="t-id ltr">' + esc(ch.displayId) + '</span>' +
+            '<span class="t-project ltr">' + esc(shortProject(ch.project)) + '</span>' +
+            '<span class="pill ' + childStatusKey + '">' + STATUS_LABEL[childStatusKey] + '</span>' +
+            '<span class="t-duration">' + fmtDuration(ch.duration) + (ch.retry ? '  ·  retry #' + ch.retry : '') + '</span>' +
+            viewBtn +
+            '<button type="button" class="run-btn small" data-scope="test" data-file="' + esc(ch.file) + '" data-title="' + esc(ch.title) + '" data-project="' + esc(ch.project) + '">▶ اجرا</button>' +
+            '</div>' +
+            (ch.error ? '<div class="err child-err">' + esc(ch.error) + '</div>' : '');
+        });
+
+        html += '</div></div></details>';
+      });
+      html += '</div></div>';
+    });
+
+    document.getElementById('content').innerHTML = html;
+
+    document.querySelectorAll('.bar-seg[data-tip]').forEach(function (seg) {
+      seg.addEventListener('mousemove', function (e) { showTip(e, seg.getAttribute('data-tip')); });
+      seg.addEventListener('mouseleave', hideTip);
+    });
+
+    document.querySelectorAll('.run-btn').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        // Run/View buttons live inside <summary> (test rows) too — without
+        // this, clicking one also toggles the <details> open/closed, since
+        // that's the browser's default behavior for anything inside a
+        // <summary>.
+        e.preventDefault();
+        e.stopPropagation();
+        triggerRun(btn.dataset);
+      });
+    });
+    document.querySelectorAll('.view-btn').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openResultModal(testRegistry[Number(btn.dataset.key)]);
+      });
+    });
+    document.querySelectorAll('.step-edit-btn').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var block = btn.closest('.steps-block');
+        var c = caseRegistry[Number(block.dataset.caseKey)];
+        if (c) renderStepsEditor(block, c);
+      });
+    });
+    document.querySelectorAll('.title-edit-btn').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var group = btn.closest('.t-title-group');
+        var c = caseRegistry[Number(group.dataset.caseKey)];
+        if (c) renderTitleEditor(group, c);
+      });
+    });
+    setButtonsDisabled(runInFlight);
+  }
+
+  // ------------------------------------------------------- steps editor --
+
+  // Swaps a single test row's .steps-block into an editable form — DOM
+  // patching just that block, not a full render(), so an in-progress edit
+  // survives anything else that doesn't touch this exact test case.
+  function renderStepsEditor(block, t) {
+    var steps = (t.steps || []).slice();
+
+    function paint() {
+      var html = '<div class="steps-edit">';
+      steps.forEach(function (s, i) {
+        html += '<div class="step-edit-row">' +
+          '<input type="text" class="step-input" data-idx="' + i + '" value="' + esc(s) + '" />' +
+          '<button type="button" class="step-remove-btn" data-idx="' + i + '" title="حذف این مرحله">✕</button>' +
+          '</div>';
+      });
+      html += '<div class="steps-edit-actions">' +
+        '<button type="button" class="step-add-btn">+ افزودن مرحله</button>' +
+        '<span class="steps-edit-spacer"></span>' +
+        '<button type="button" class="step-cancel-btn">انصراف</button>' +
+        '<button type="button" class="step-save-btn">ذخیره مراحل</button>' +
+        '</div>' +
+        '<div class="step-save-msg" hidden></div>' +
+        '</div>';
+      block.innerHTML = html;
+
+      block.querySelectorAll('.step-input').forEach(function (inp) {
+        inp.addEventListener('input', function () { steps[Number(inp.dataset.idx)] = inp.value; });
+      });
+      block.querySelectorAll('.step-remove-btn').forEach(function (rmBtn) {
+        rmBtn.addEventListener('click', function () {
+          steps.splice(Number(rmBtn.dataset.idx), 1);
+          paint();
+        });
+      });
+      block.querySelector('.step-add-btn').addEventListener('click', function () {
+        steps.push('');
+        paint();
+        var inputs = block.querySelectorAll('.step-input');
+        if (inputs.length) inputs[inputs.length - 1].focus();
+      });
+      block.querySelector('.step-cancel-btn').addEventListener('click', function () {
+        renderStepsView(block, t);
+      });
+      block.querySelector('.step-save-btn').addEventListener('click', function () {
+        saveSteps(block, t, steps);
+      });
+    }
+
+    paint();
+  }
+
+  function renderStepsView(block, t) {
+    block.innerHTML = '<div class="steps-view">' + stepsViewHtml(t) + '</div>' +
+      '<button type="button" class="step-edit-btn">✎ ویرایش مراحل</button>';
+    block.querySelector('.step-edit-btn').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      renderStepsEditor(block, t);
+    });
+  }
+
+  // Persists to tests/test-case-catalog.js on the server (see
+  // scripts/serve-dashboard.js's POST /testcase/steps) — that file, not
+  // anything in-memory here, is the actual "test case file" this needs to
+  // update correctly.
+  function saveSteps(block, t, steps) {
+    var cleaned = steps.map(function (s) { return s.trim(); }).filter(Boolean);
+    var saveBtn = block.querySelector('.step-save-btn');
+    var msg = block.querySelector('.step-save-msg');
+    if (msg) msg.hidden = true;
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'در حال ذخیره…'; }
+
+    fetch('/testcase/steps', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feature: t.feature, id: t.id, steps: cleaned }),
+    })
+      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body || !res.body.ok) {
+          throw new Error((res.body && res.body.error) || 'ذخیره ناموفق بود.');
+        }
+        t.steps = cleaned;
+        // Keep the cached catalog in sync too, so a later re-render (e.g.
+        // the next 20s catalog refetch) doesn't show stale steps for the
+        // instant before it completes. `t` here is the case (shared across
+        // every project's child), so every catalog.tests entry for this
+        // TC id — not just one project's — needs the update, unlike when
+        // this was a per-project edit.
+        if (catalog && catalog.tests) {
+          catalog.tests.forEach(function (ct) {
+            if (ct.feature === t.feature && ct.id === t.id) ct.steps = cleaned;
+          });
+        }
+        renderStepsView(block, t);
+      })
+      .catch(function (err) {
+        if (msg) { msg.hidden = false; msg.textContent = '❌ ' + err.message; }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'ذخیره مراحل'; }
+      });
+  }
+
+  // -------------------------------------------------------- title editor --
+
+  // Same DOM-patch-just-this-block approach as the steps editor above, on
+  // the .t-title-group that lives inside <summary> — click handlers on the
+  // input/buttons all stopPropagation() so editing a title never toggles
+  // the row's <details> open/closed.
+  function renderTitleEditor(group, t) {
+    group.innerHTML =
+      '<input type="text" class="title-input" value="' + esc(titleDescOf(t)) + '" />' +
+      '<button type="button" class="title-save-btn" title="ذخیره">✓</button>' +
+      '<button type="button" class="title-cancel-btn" title="انصراف">✕</button>' +
+      '<span class="title-save-msg"></span>';
+
+    var input = group.querySelector('.title-input');
+    var msg = group.querySelector('.title-save-msg');
+
+    function cancel() { renderTitleView(group, t); }
+    function save() { saveTitle(group, t, input.value, msg); }
+
+    input.addEventListener('click', function (e) { e.stopPropagation(); });
+    input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); save(); }
+      if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+    group.querySelector('.title-save-btn').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      save();
+    });
+    group.querySelector('.title-cancel-btn').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    });
+
+    input.focus();
+    input.select();
+  }
+
+  function renderTitleView(group, t) {
+    group.innerHTML = '<span class="t-title">' + esc(titleDescOf(t)) + '</span>' +
+      '<button type="button" class="title-edit-btn" title="ویرایش عنوان">✎</button>';
+    group.querySelector('.title-edit-btn').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      renderTitleEditor(group, t);
+    });
+  }
+
+  // Persists to the .spec.js file itself (see scripts/serve-dashboard.js's
+  // POST /testcase/title) — only the TC-XXX id prefix is kept fixed, both
+  // here and re-checked server-side, since it's what ties this title to
+  // test-case-catalog.js's key and results.json's matching.
+  function saveTitle(group, t, newDesc, msg) {
+    newDesc = newDesc.trim();
+    if (!newDesc) {
+      if (msg) msg.textContent = '❌ عنوان نمی‌تواند خالی باشد.';
+      return;
+    }
+    var newTitle = titlePrefixOf(t) + newDesc;
+    var saveBtn = group.querySelector('.title-save-btn');
+    if (msg) msg.textContent = '';
+    if (saveBtn) saveBtn.disabled = true;
+
+    fetch('/testcase/title', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feature: t.feature, id: t.id, file: t.file, oldTitle: t.title, newTitle: newTitle }),
+    })
+      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body || !res.body.ok) {
+          throw new Error((res.body && res.body.error) || 'ذخیره عنوان ناموفق بود.');
+        }
+        t.title = newTitle;
+        // `t` is the case (shared across every project's child) — update
+        // every catalog.tests entry for this TC id, and each already-
+        // rendered child's own `.title` (used verbatim as each child run
+        // button's --grep target), so an immediate re-run right after
+        // renaming doesn't grep for a title that no longer exists in the
+        // file.
+        if (catalog && catalog.tests) {
+          catalog.tests.forEach(function (ct) {
+            if (ct.feature === t.feature && ct.id === t.id) ct.title = newTitle;
+          });
+        }
+        if (t.children) t.children.forEach(function (ch) { ch.title = newTitle; });
+        // Same reason as above, but for the DOM itself — renderTitleView()
+        // below only repaints the case-level summary, not each already-
+        // rendered child row, so their run buttons' own data-title (the
+        // literal --grep target) would otherwise stay stale until the next
+        // full render().
+        var caseEl = group.closest('.case-row');
+        if (caseEl) {
+          caseEl.querySelectorAll('.child-list .run-btn[data-scope="test"]').forEach(function (b) {
+            b.dataset.title = newTitle;
+          });
+        }
+        renderTitleView(group, t);
+      })
+      .catch(function (err) {
+        if (msg) msg.textContent = '❌ ' + err.message;
+        if (saveBtn) saveBtn.disabled = false;
+      });
+  }
+
+  // -------------------------------------------------------- result modal --
+  var modalBackdrop = document.getElementById('resultModalBackdrop');
+
+  function attachmentUrl(a) {
+    return '/artifacts/' + a.path.split(/[\\/]/).map(encodeURIComponent).join('/');
+  }
+
+  function openResultModal(t) {
+    if (!t) return;
+    var statusKey = statusKeyOf(t);
+    document.getElementById('resultModalId').textContent = t.id || '';
+    document.getElementById('resultModalTitle').textContent = t.title.replace(/^[A-Za-z]+-\d+:\s*/, '');
+
+    var atts = t.attachments || [];
+    var screenshot = atts.find(function (a) { return a.name === 'screenshot'; });
+    var video = atts.find(function (a) { return a.name === 'video'; });
+    var trace = atts.find(function (a) { return a.name === 'trace'; });
+    var errorContext = atts.find(function (a) { return a.name === 'error-context'; });
+
+    var html = '';
+    html += '<div class="modal-row">' +
+      '<span>وضعیت: <b>' + STATUS_LABEL[statusKey] + '</b></span>' +
+      '<span>مرورگر: <b>' + esc(shortProject(t.project)) + '</b></span>' +
+      '<span>مدت: <b class="ltr">' + (fmtDuration(t.duration) || '—') + '</b></span>' +
+      (t.retry ? '<span>تلاش: <b>#' + t.retry + '</b></span>' : '') +
+      '</div>';
+
+    if (statusKey === 'skip') {
+      // Every skipped case in this suite is a test.fixme() with an empty
+      // body — Playwright itself doesn't record a per-test "why", so the
+      // generic explanation always applies; t.note (from
+      // tests/test-case-catalog.js) adds whatever test-specific context
+      // exists on top of it.
+      html += '<div class="modal-section"><h4>دلیل رد شدن</h4><div class="t-note">' +
+        'این تست‌کیس با <code class="ltr">test.fixme()</code> علامت‌گذاری شده و بدنه‌اش هنوز نوشته نشده — به همین دلیل خودکار رد شده، نه چون چیزی fail کرده.' +
+        (t.note ? '<br><br>' + esc(t.note) : '') +
+        '</div></div>';
+    } else if (t.note) {
+      html += '<div class="modal-section"><h4>یادداشت</h4><div class="t-note">' + esc(t.note) + '</div></div>';
+    }
+
+    if (t.steps && t.steps.length) {
+      html += '<div class="modal-section"><h4>مراحل</h4><ol class="t-steps">' +
+        t.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>';
+    }
+
+    if (screenshot) {
+      html += '<div class="modal-section"><h4>اسکرین‌شات</h4>' +
+        '<img class="modal-screenshot" src="' + attachmentUrl(screenshot) + '" alt="screenshot"></div>';
+    }
+    if (video) {
+      html += '<div class="modal-section"><h4>ویدئو</h4>' +
+        '<video class="modal-video" src="' + attachmentUrl(video) + '" controls></video></div>';
+    }
+    if (t.errorFull) {
+      html += '<div class="modal-section"><h4>خطا</h4><div class="modal-err">' + esc(t.errorFull) + '</div></div>';
+    }
+    if (trace || errorContext) {
+      html += '<div class="modal-section"><h4>فایل‌های خام Playwright</h4><div class="modal-links">' +
+        (trace ? '<a href="' + attachmentUrl(trace) + '" download>trace.zip</a>' : '') +
+        (errorContext ? '<a href="' + attachmentUrl(errorContext) + '" target="_blank">error-context.md</a>' : '') +
+        '</div></div>';
+    }
+    html += '<div class="modal-section"><h4>مبدأ</h4><div class="src">' + esc(t.file) + ':' + t.line + '</div></div>';
+
+    document.getElementById('resultModalBody').innerHTML = html;
+    modalBackdrop.hidden = false;
+  }
+
+  function closeResultModal() { modalBackdrop.hidden = true; }
+  document.getElementById('resultModalClose').addEventListener('click', closeResultModal);
+  modalBackdrop.addEventListener('click', function (e) { if (e.target === modalBackdrop) closeResultModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeResultModal(); });
+
+  function setButtonsDisabled(disabled) {
+    document.querySelectorAll('.run-btn').forEach(function (b) { b.disabled = disabled; });
+  }
+
+  // ------------------------------------------------------------- running --
+  var runInFlight = false;
+  var runPollTimer = null;
+  var banner = document.getElementById('runBanner');
+  var bannerText = document.getElementById('runBannerText');
+  var bannerLog = document.getElementById('runBannerLog');
+
+  function triggerRun(dataset) {
+    var body = { scope: dataset.scope, file: dataset.file };
+    // 'test' = one child's own "▶ اجرا" (single project, needs --project so
+    // it doesn't also pick up the same title under the other project).
+    // 'testcase' = the case-level "▶ اجرای هر دو مرورگر" (both projects,
+    // deliberately no --project filter). 'feature' = whole file, unchanged.
+    if (dataset.scope === 'test') { body.title = dataset.title; body.project = dataset.project; }
+    if (dataset.scope === 'testcase') body.title = dataset.title;
+    if (dataset.scope === 'feature') body.feature = dataset.feature;
+
+    setButtonsDisabled(true);
+    fetch('/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (result) {
+        if (!result.ok) {
+          alert(result.error || 'اجرا شروع نشد.');
+          setButtonsDisabled(false);
+          return;
+        }
+        runInFlight = true;
+        banner.hidden = false;
+        bannerText.textContent = 'در حال اجرا: ' + result.target;
+        bannerLog.textContent = '';
+        pollRun();
+      })
+      .catch(function () {
+        alert('اتصال به سرور محلی داشبورد برقرار نشد.');
+        setButtonsDisabled(false);
+      });
+  }
+
+  function pollRun() {
+    clearTimeout(runPollTimer);
+    fetchJson('/run/status').then(function (state) {
+      if (state.log && state.log.length) bannerLog.textContent = state.log.join('');
+      bannerLog.scrollTop = bannerLog.scrollHeight;
+      if (state.running) {
+        runInFlight = true;
+        bannerText.textContent = 'در حال اجرا: ' + state.target;
+        runPollTimer = setTimeout(pollRun, 1500);
+      } else {
+        runInFlight = false;
+        bannerText.textContent =
+          (state.exitCode === 0 ? '✅ اجرا تمام شد: ' : '❌ اجرا با خطا تمام شد: ') + (state.target || '');
+        setButtonsDisabled(false);
+        catalog = null; // a run can change which tests exist, in principle — cheap to refetch
+        lastSignature = null; // force the next refresh() to actually re-render
+        refresh();
+        // Leave the banner up for a bit so the outcome is readable, then
+        // fold it away — the per-test pills already carry the result.
+        setTimeout(function () { banner.hidden = true; }, 6000);
+      }
+    });
+  }
+
+  function fetchJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('not ok');
+      return r.json();
+    });
+  }
+
+  function refresh() {
+    Promise.all([
+      catalog ? Promise.resolve(catalog) : fetchJson('../catalog.json').catch(function () { return null; }),
+      fetchJson('../results.json').catch(function () { return null; }),
+    ]).then(function (pair) {
+      var cat = pair[0];
+      var results = pair[1];
+      if (cat) catalog = cat;
+      if (!catalog) return; // catalog.json failed and we have no cached copy yet
+      var signature = JSON.stringify({
+        catalogCount: catalog.tests.length,
+        finishedAt: results ? results.finishedAt : null,
+      });
+      if (signature === lastSignature) return;
+      lastSignature = signature;
+      render(merge(catalog.tests, results), results);
+    });
+  }
+
+  // In case the page was reloaded while a run (started from a previous
+  // load, or from another tab) was still in flight.
+  fetchJson('/run/status').then(function (state) {
+    if (state.running) {
+      runInFlight = true;
+      banner.hidden = false;
+      bannerText.textContent = 'در حال اجرا: ' + state.target;
+      pollRun();
+    }
+  }).catch(function () {});
+
+  refresh();
+  setInterval(refresh, 4000);
+  // catalog.json shells out to `playwright test --list` — re-fetch it on
+  // its own slower cadence so a newly-added test case shows up without
+  // needing a reload, without spawning that process every 4s.
+  setInterval(function () { catalog = null; refresh(); }, 20000);
+})();
+</script>
+
+</body>
+</html>

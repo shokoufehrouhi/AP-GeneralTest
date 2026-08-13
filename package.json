@@ -1,0 +1,20 @@
+{
+  "name": "ap-generaltest-automation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated regression tests for Asan Pardakht PWA (mobile-only)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "codegen": "playwright codegen --device=\"iPhone 14\" https://m.asanpardakht.com/v2/new",
+    "login": "node scripts/save-auth.js",
+    "login:safari": "node scripts/save-auth-safari.js",
+    "chrome:debug": "node scripts/launch-chrome-debug.js",
+    "dashboard": "node scripts/serve-dashboard.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0"
+  }
+}
